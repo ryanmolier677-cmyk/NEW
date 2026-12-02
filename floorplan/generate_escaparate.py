@@ -5,6 +5,7 @@ logo = cv2.imread(U + "31081ba7-image.png").astype(np.float32)
 H, W = fac.shape[:2]
 rng = np.random.default_rng(1)
 SIGN_SCALES = (0.35, 0.86)   # (MOLIER word, rest of the sign)
+SIGN_CENTER_Y = 572           # vertical centre of the wall sign (was ~602)
 
 # ---------- 1. shrink the wall sign ----------
 def shrink_sign(img, scale=0.66):
@@ -38,19 +39,64 @@ def shrink_sign(img, scale=0.66):
     tap[my0 - y0 + 12:my1 - y0 - 12, mx0 - x0 + 12:mx1 - x0 - 12] = 1
     tap = cv2.GaussianBlur(tap, (0, 0), 7)
     layer = (reg - bg) * (w * m * tap)[..., None]
-    # MOLIER word and the rest of the sign are scaled separately
-    s1, s2 = SIGN_SCALES
-    split = 564 - y0                       # boundary between MOLIER and "ESTATES BOUTIQUE"
-    rows = np.arange(hh, dtype=np.float32)[:, None]
-    wM = np.clip((split - rows) / 4 + 0.5, 0, 1)
-    layM, layR = layer * wM[..., None], layer * (1 - wM)[..., None]
+    # ---- re-layout: "MOLIER ESTATES" / "BOUTIQUE" / "—— X ——" / "ALFOMBRAS PEÑA" ----
+    s2 = SIGN_SCALES[1]
+    R = lambda ya, yb: (ya - y0, yb - y0)
+    bands = {"MOL": R(503, 564), "EB": R(564, 599), "X": R(599, 643), "ALF": R(643, 702)}
+    dark = (((bg - reg).mean(axis=2) > 45) & inside).astype(np.uint8)
+    dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    def lbbox(xa, xb, ya, yb):
+        sub = dark[ya:yb, xa:xb]
+        ys, xs = np.where(sub > 0)
+        return xa + xs.min(), xa + xs.max() + 1, ya + ys.min(), ya + ys.max() + 1
+    ya, yb = bands["EB"]
+    xa, xb = mx0 - x0, mx1 - x0
+    colsum = dark[ya:yb, xa:xb].sum(axis=0)
+    lx0, lx1, _, _ = lbbox(xa, xb, ya, yb)
+    mid = (lx0 + lx1) // 2
+    gaps = [x for x in range(mid - 40, mid + 40) if colsum[x - xa] == 0]
+    # widest run of empty columns near the middle = the word space
+    runs, cur = [], []
+    for x in gaps:
+        if cur and x != cur[-1] + 1: runs.append(cur); cur = []
+        cur.append(x)
+    if cur: runs.append(cur)
+    space = max(runs, key=len); xsplit = (space[0] + space[-1]) // 2
+    pieces = {"MOL": (xa, xb) + bands["MOL"], "EST": (xa, xsplit) + bands["EB"], "BOU": (xsplit, xb) + bands["EB"],
+              "X": (xa, xb) + bands["X"], "ALF": (xa, xb) + bands["ALF"]}
+    pad = 14
+    def grab(key):
+        pxa, pxb, pya, pyb = pieces[key]
+        bx0, bx1, by0, by1 = lbbox(pxa, pxb, pya, pyb)
+        wmask = np.zeros((hh, ww), np.float32)
+        top_lim = pya if key in ("EST", "BOU") else 0
+        wmask[max(by0 - pad, top_lim):by1 + pad, max(bx0 - pad, pxa if key == "BOU" else 0):(bx1 + pad if key != "EST" else pxb)] = 1
+        wmask = cv2.GaussianBlur(wmask, (0, 0), 3)
+        return layer * wmask[..., None], (bx0, bx1, by0, by1)
+    parts = {k: grab(k) for k in pieces}
+    cap = lambda k: parts[k][1][3] - parts[k][1][2]
+    wid = lambda k: parts[k][1][1] - parts[k][1][0]
+    s1 = s2 * cap("EST") / cap("MOL")           # MOLIER letters = same height as the rest
     cx_ = 544 - x0
-    topM, hM, topR, hR = 505 - y0, 59, 564 - y0, 136
-    T = hM * s1 + hR * s2
-    new_top = (602 - y0) - T / 2
-    MM = np.float32([[s1, 0, cx_ * (1 - s1)], [0, s1, new_top - s1 * topM]])
-    MR = np.float32([[s2, 0, cx_ * (1 - s2)], [0, s2, new_top + hM * s1 + 2 - s2 * topR]])
-    layer_s = cv2.warpAffine(layM, MM, (ww, hh), flags=cv2.INTER_AREA) + cv2.warpAffine(layR, MR, (ww, hh), flags=cv2.INTER_AREA)
+    capH = cap("EST") * s2
+    gap = capH * 1.0
+    line1 = wid("MOL") * s1 + gap + wid("EST") * s2
+    place = []                                    # (key, scale, target left, target letter-top)
+    T0 = 0.0
+    place.append(("MOL", s1, cx_ - line1 / 2, T0 + capH - cap("MOL") * s1))
+    place.append(("EST", s2, cx_ - line1 / 2 + wid("MOL") * s1 + gap, T0))
+    L2 = T0 + capH * 1.6
+    place.append(("BOU", s2, cx_ - wid("BOU") * s2 / 2, L2))
+    eb_top = parts["EST"][1][2]
+    for k in ("X", "ALF"):
+        place.append((k, s2, cx_ - wid(k) * s2 / 2, L2 + (parts[k][1][2] - eb_top) * s2))
+    bottom = place[-1][3] + cap("ALF") * s2
+    shift = (SIGN_CENTER_Y - y0) - bottom / 2       # centre the block vertically
+    layer_s = np.zeros_like(layer)
+    for k, sc, left, top in place:
+        lay, (bx0, bx1, by0, by1) = parts[k]
+        Mk = np.float32([[sc, 0, left - sc * bx0], [0, sc, top + shift - sc * by0]])
+        layer_s += cv2.warpAffine(lay, Mk, (ww, hh), flags=cv2.INTER_AREA)
     out = img.copy()
     out[y0:y1, x0:x1] = clean + layer_s
     return out
