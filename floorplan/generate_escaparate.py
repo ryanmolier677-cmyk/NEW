@@ -51,6 +51,21 @@ def alpha_from(crop, lo=45, hi=150):
     return cv2.GaussianBlur(a, (0, 0), 0.6)
 emblem_a = alpha_from(logo[328:576, 598:847])
 full_a = alpha_from(logo[328:632, 180:1252])
+# replace the tagline with the web address
+from PIL import Image, ImageDraw, ImageFont
+full_a[250:, :] = 0
+txt = "www.molierestates.com"
+fnt = ImageFont.truetype("/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf", 46)
+track = 4
+widths = [fnt.getlength(ch) for ch in txt]
+tw = int(sum(widths) + track * (len(txt) - 1))
+canvas = Image.new("L", (full_a.shape[1], full_a.shape[0]), 0)
+d = ImageDraw.Draw(canvas)
+x = (full_a.shape[1] - tw) / 2 + 2
+for ch, wch in zip(txt, widths):
+    d.text((x, 252), ch, font=fnt, fill=255)
+    x += wch + track
+full_a = np.maximum(full_a, np.asarray(canvas, np.float32) / 255)
 
 # ---------- 3. frosted (etched-glass) vinyl on the window ----------
 def frosted(img, alpha, cx, cy, width):
