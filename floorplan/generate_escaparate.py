@@ -4,9 +4,9 @@ fac = cv2.imread(U + "affeac56-image.jpg").astype(np.float32)
 logo = cv2.imread(U + "31081ba7-image.png").astype(np.float32)
 H, W = fac.shape[:2]
 rng = np.random.default_rng(1)
-SIGN_SCALES = (0.35, 0.98)   # (MOLIER word, rest of the sign)
-DRAWN_SIGN = True
-SIGN_CENTER_Y = 552           # vertical centre of the wall sign (was ~602)
+SIGN_SCALES = (0.35, 1.08)   # (MOLIER word, rest of the sign)
+DRAWN_SIGN = False
+SIGN_CENTER_Y = 534           # vertical centre of the wall sign (was ~602)
 
 # ---------- 1. shrink the wall sign ----------
 def shrink_sign(img, scale=0.66):
@@ -192,7 +192,7 @@ def render_sign(img, cx=544, cy=SIGN_CENTER_Y, cap=12.5):
     out = img.copy(); out[ry0:ry1, rx0:rx1] = np.clip(reg, 0, 255)
     return out
 
-base = render_sign(base)
+# base = render_sign(base)
 
 # ---------- 4. LED property panels on steel wires ----------
 ref = cv2.imread(U + "4d047cbe-image.png").astype(np.float32)
