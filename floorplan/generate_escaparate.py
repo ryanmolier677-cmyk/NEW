@@ -144,6 +144,21 @@ def led_panels(img):
 
 v3 = led_panels(base.copy())
 v3 = frosted(v3, full_a, cx=250, cy=1038, width=270)
+# "× ALFOMBRAS PEÑA" frosted line above the logo
+from PIL import Image, ImageDraw, ImageFont
+def text_alpha(txt, font_path, size, track):
+    f_ = ImageFont.truetype(font_path, size)
+    ws = [f_.getlength(ch) for ch in txt]
+    tw = int(sum(ws) + track * (len(txt) - 1)) + 20
+    cv_ = Image.new("L", (tw, int(size * 1.6)), 0); d = ImageDraw.Draw(cv_)
+    x = 10
+    for ch, wch in zip(txt, ws):
+        d.text((x, int(size * 0.2)), ch, font=f_, fill=255); x += wch + track
+    a = np.asarray(cv_, np.float32) / 255
+    ys, xs = np.where(a > 0.05)
+    return a[ys.min() - 2:ys.max() + 3, xs.min() - 2:xs.max() + 3]
+alf_a = text_alpha("× ALFOMBRAS PEÑA", "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf", 120, 14)
+v3 = frosted(v3, alf_a, cx=250, cy=979, width=150)
 v1 = frosted(base.copy(), emblem_a, cx=250, cy=845, width=118)
 v2 = frosted(base.copy(), full_a, cx=250, cy=845, width=290)
 for name, im in (("escaparate-emblema", v1), ("escaparate-logo-horizontal", v2), ("escaparate-led", v3)):
