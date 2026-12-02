@@ -4,7 +4,7 @@ fac = cv2.imread(U + "affeac56-image.jpg").astype(np.float32)
 logo = cv2.imread(U + "31081ba7-image.png").astype(np.float32)
 H, W = fac.shape[:2]
 rng = np.random.default_rng(1)
-SIGN_SCALES = (0.60, 0.86)   # (MOLIER word, rest of the sign)
+SIGN_SCALES = (0.35, 0.86)   # (MOLIER word, rest of the sign)
 
 # ---------- 1. shrink the wall sign ----------
 def shrink_sign(img, scale=0.66):
@@ -158,7 +158,7 @@ def text_alpha(txt, font_path, size, track):
     ys, xs = np.where(a > 0.05)
     return a[ys.min() - 2:ys.max() + 3, xs.min() - 2:xs.max() + 3]
 alf_a = text_alpha("× ALFOMBRAS PEÑA", "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf", 120, 14)
-v3 = frosted(v3, alf_a, cx=250, cy=979, width=150)
+v3 = frosted(v3, alf_a, cx=250, cy=978, width=178)
 v1 = frosted(base.copy(), emblem_a, cx=250, cy=845, width=118)
 v2 = frosted(base.copy(), full_a, cx=250, cy=845, width=290)
 for name, im in (("escaparate-emblema", v1), ("escaparate-logo-horizontal", v2), ("escaparate-led", v3)):
