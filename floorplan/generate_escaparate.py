@@ -4,6 +4,7 @@ fac = cv2.imread(U + "affeac56-image.jpg").astype(np.float32)
 logo = cv2.imread(U + "31081ba7-image.png").astype(np.float32)
 H, W = fac.shape[:2]
 rng = np.random.default_rng(1)
+SIGN_SCALES = (0.60, 0.86)   # (MOLIER word, rest of the sign)
 
 # ---------- 1. shrink the wall sign ----------
 def shrink_sign(img, scale=0.66):
@@ -37,9 +38,19 @@ def shrink_sign(img, scale=0.66):
     tap[my0 - y0 + 12:my1 - y0 - 12, mx0 - x0 + 12:mx1 - x0 - 12] = 1
     tap = cv2.GaussianBlur(tap, (0, 0), 7)
     layer = (reg - bg) * (w * m * tap)[..., None]
-    cxs, cys = (mx0 + mx1) / 2 - x0, (my0 + my1) / 2 - y0
-    M = np.float32([[scale, 0, cxs * (1 - scale)], [0, scale, cys * (1 - scale) - 8]])
-    layer_s = cv2.warpAffine(layer, M, (ww, hh), flags=cv2.INTER_AREA)
+    # MOLIER word and the rest of the sign are scaled separately
+    s1, s2 = SIGN_SCALES
+    split = 564 - y0                       # boundary between MOLIER and "ESTATES BOUTIQUE"
+    rows = np.arange(hh, dtype=np.float32)[:, None]
+    wM = np.clip((split - rows) / 4 + 0.5, 0, 1)
+    layM, layR = layer * wM[..., None], layer * (1 - wM)[..., None]
+    cx_ = 544 - x0
+    topM, hM, topR, hR = 505 - y0, 59, 564 - y0, 136
+    T = hM * s1 + hR * s2
+    new_top = (602 - y0) - T / 2
+    MM = np.float32([[s1, 0, cx_ * (1 - s1)], [0, s1, new_top - s1 * topM]])
+    MR = np.float32([[s2, 0, cx_ * (1 - s2)], [0, s2, new_top + hM * s1 + 2 - s2 * topR]])
+    layer_s = cv2.warpAffine(layM, MM, (ww, hh), flags=cv2.INTER_AREA) + cv2.warpAffine(layR, MR, (ww, hh), flags=cv2.INTER_AREA)
     out = img.copy()
     out[y0:y1, x0:x1] = clean + layer_s
     return out
@@ -91,10 +102,14 @@ ref = cv2.imread(U + "4d047cbe-image.png").astype(np.float32)
 boxes = {"p2": (346, 1024, 516, 1256), "brandA": (2, 1392, 186, 1698), "p3": (690, 1016, 838, 1254),
          "p4": (336, 1396, 510, 1700), "p5": (690, 1380, 840, 1650), "p6": (332, 1762, 514, 2084),
          "p7": (676, 1742, 840, 2022), "brandB": (2, 1018, 188, 1256), "p9": (2, 1782, 184, 2098)}
-grid = [["p2", "brandA", "p3"], ["p4", "p5", "p6"], ["p7", "brandB", "p9"]]
-PW, PH = 56, 76            # panel outer size (~28 x 38 cm)
-cols_x = [141, 223, 305]
-rows_y = [688, 782, 876]
+grid = [["p4", "p2", "p3", "p6"],
+        ["p5", "brandA", "p7", "p9"],
+        ["p2", "p4", "p6", "p3"],
+        ["p9", "p5", "brandB", "p7"],
+        ["p6", "p3", "p4", "p2"]]
+PW, PH = 54, 74            # panel outer size (~27 x 37 cm)
+cols_x = [119, 189, 259, 329]
+rows_y = [500, 594, 688, 782, 876]
 
 def led_panels(img):
     # steel wires full height of the glass, one pair per column
