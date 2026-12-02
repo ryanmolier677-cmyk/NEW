@@ -29,7 +29,7 @@ Dm,Hm=1.7,2.6           # visible wallpaper depth, height (m)
 quad=np.float32([[0,290],[240,432],[240,1012],[0,1290]])  # near-top, far-top, far-bottom, near-bottom
 src=np.float32([[0,0],[Dm,0],[Dm,Hm],[0,Hm]])
 Hw=cv2.getPerspectiveTransform(src,quad)
-Lw_m=1.00; Lh_m=Lw_m*lh/lw; cu,cv_=Dm*0.5,Hm-1.55
+Lw_m=0.92; Lh_m=Lw_m*lh/lw; cu,cv_=Dm*0.5,Hm-1.55
 pw,ph=A.shape[1],A.shape[0]
 sc=Lw_m/lw
 S2W=np.float32([[sc,0,cu-Lw_m/2-pad*sc],[0,sc,cv_-Lh_m/2-pad*sc],[0,0,1]])
