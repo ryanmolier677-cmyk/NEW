@@ -5,6 +5,7 @@ logo = cv2.imread(U + "31081ba7-image.png").astype(np.float32)
 H, W = fac.shape[:2]
 rng = np.random.default_rng(1)
 SIGN_SCALES = (0.35, 0.98)   # (MOLIER word, rest of the sign)
+DRAWN_SIGN = True
 SIGN_CENTER_Y = 552           # vertical centre of the wall sign (was ~602)
 
 # ---------- 1. shrink the wall sign ----------
@@ -98,7 +99,7 @@ def shrink_sign(img, scale=0.66):
         Mk = np.float32([[sc, 0, left - sc * bx0], [0, sc, top + shift - sc * by0]])
         layer_s += cv2.warpAffine(lay, Mk, (ww, hh), flags=cv2.INTER_AREA)
     out = img.copy()
-    out[y0:y1, x0:x1] = clean + layer_s
+    out[y0:y1, x0:x1] = clean + (0 if DRAWN_SIGN else layer_s)
     return out
 
 # ---------- 2. logo artwork as alpha masks ----------
@@ -142,6 +143,56 @@ def frosted(img, alpha, cx, cy, width):
     return out
 
 base = shrink_sign(fac)
+
+# ---------- clean, perfectly aligned backlit sign ----------
+def render_sign(img, cx=544, cy=SIGN_CENTER_Y, cap=12.5):
+    from PIL import Image, ImageDraw, ImageFont
+    S = 6
+    rx0, ry0, rx1, ry1 = 414, 392, 666, 772
+    cw, ch = (rx1 - rx0) * S, (ry1 - ry0) * S
+    fp = "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf"
+    probe = ImageFont.truetype(fp, 100)
+    capr = probe.getbbox("H")[3] - probe.getbbox("H")[1]
+    fnt = ImageFont.truetype(fp, int(round(100 * cap * S / capr)))
+    capS = cap * S
+    track = capS * 0.11
+    canvas = Image.new("L", (cw, ch), 0); d = ImageDraw.Draw(canvas)
+    def width(t): return sum(fnt.getlength(c) for c in t) + track * (len(t) - 1)
+    def line(t, ytop):
+        x = cw / 2 - width(t) / 2 + (cx - (rx0 + rx1) / 2) * S
+        top_off = fnt.getbbox("H")[1]
+        for c in t:
+            d.text((x, ytop - top_off), c, font=fnt, fill=255); x += fnt.getlength(c) + track
+    lead = capS * 1.75
+    ys = [0, lead, lead * 2.25, lead * 3.5]
+    total = ys[-1] + capS
+    top = (cy - ry0) * S - total / 2
+    line("MOLIER ESTATES", top + ys[0])
+    line("BOUTIQUE", top + ys[1])
+    # —— X ——
+    xw = fnt.getlength("X")
+    line("X", top + ys[2])
+    rule_w = width("ALFOMBRAS PEÑA") / 2 - xw / 2 - capS * 0.9
+    ry = top + ys[2] + capS * 0.55; th = max(2, int(S * 0.9))
+    mid = cw / 2 + (cx - (rx0 + rx1) / 2) * S
+    d.rectangle([mid - xw / 2 - capS * 0.9 - rule_w, ry - th / 2, mid - xw / 2 - capS * 0.9, ry + th / 2], fill=255)
+    d.rectangle([mid + xw / 2 + capS * 0.9, ry - th / 2, mid + xw / 2 + capS * 0.9 + rule_w, ry + th / 2], fill=255)
+    line("ALFOMBRAS PEÑA", top + ys[3])
+    a = cv2.resize(np.asarray(canvas, np.float32) / 255, (rx1 - rx0, ry1 - ry0), interpolation=cv2.INTER_AREA)
+    # backlit halo: light spills on the wall around and slightly below the letters
+    sh = np.roll(a, 2, axis=0)
+    halo = 0.9 * cv2.GaussianBlur(sh, (0, 0), 2.5) + 0.75 * cv2.GaussianBlur(sh, (0, 0), 7) + 0.35 * cv2.GaussianBlur(sh, (0, 0), 16)
+    halo = np.clip(halo, 0, 1.4)
+    reg = img[ry0:ry1, rx0:rx1]
+    warm = np.array([95, 185, 255], np.float32)
+    reg = reg + warm * (halo[..., None] * 0.55)
+    reg = reg * (1 + 0.25 * halo[..., None])
+    letter = np.array([34, 38, 44], np.float32)
+    reg = reg * (1 - a[..., None]) + letter * a[..., None]
+    out = img.copy(); out[ry0:ry1, rx0:rx1] = np.clip(reg, 0, 255)
+    return out
+
+base = render_sign(base)
 
 # ---------- 4. LED property panels on steel wires ----------
 ref = cv2.imread(U + "4d047cbe-image.png").astype(np.float32)
