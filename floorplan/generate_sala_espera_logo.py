@@ -51,15 +51,29 @@ room=new
 M=Hon@M
 a=cv2.warpPerspective(A,M,(W,H),flags=cv2.INTER_LINEAR)*visible
 hl=(cv2.warpPerspective(halo,M,(W,H),flags=cv2.INTER_LINEAR)*visible)[...,None]
-out=room+np.array([120,195,255],np.float32)*hl*0.42
-out=out*(1+0.18*hl)
-# face: flat taupe, gently shaded like the room light, thin darker edge for depth
+# --- backlit glow on the wall (stronger, with a hot rim right at the letter edge) ---
+out=room+np.array([120,195,255],np.float32)*hl*0.6
+out=out*(1+0.26*hl)
+rim=np.clip(cv2.GaussianBlur(a,(0,0),2.0)*1.6-a,0,1)[...,None]
+out=out+np.array([175,225,255],np.float32)*rim*0.35
+# --- standoff: the letter sits ~3 cm off the wall, so its side edge shows toward the room (image right) ---
+D=4
+def shift(img,dx,dy=0):
+    Mt=np.float32([[1,0,dx],[0,1,dy]]); return cv2.warpAffine(img,Mt,(W,H))
+side=np.zeros_like(a)
+for i in range(1,D+1): side=np.maximum(side,shift(a,i,-0.25*i))
+fa=shift(a,D,-0.25*D)
 lum=cv2.GaussianBlur(cv2.cvtColor(room.astype(np.uint8),cv2.COLOR_BGR2GRAY).astype(np.float32),(0,0),25)
 shade=np.clip(lum/np.median(lum[a>0.5]),0.85,1.1)[...,None]
-col=face*0.97*shade
-out=out*(1-a[...,None])+col*a[...,None]
-edge=cv2.GaussianBlur(a,(0,0),1.0)-cv2.erode(a,np.ones((3,3),np.uint8))
-out=out*(1-0.12*np.clip(edge,0,1)[...,None])
+out=out*(1-side[...,None])+(face*0.62*shade)*side[...,None]
+# face: flat taupe with a soft top-light gradient and a crisp lit top edge
+yy=np.arange(H,dtype=np.float32)[:,None]
+ys_=np.where(fa>0.5)[0]; g=np.clip((yy-ys_.min())/(ys_.max()-ys_.min()+1),0,1)
+grad=(1.06-0.12*g)[...,None]
+col=face*0.98*shade*grad
+out=out*(1-fa[...,None])+col*fa[...,None]
+topedge=np.clip(fa-shift(fa,0,1),0,1)[...,None]
+out=out+np.array([40,45,50],np.float32)*topedge*0.8
 out=np.clip(out,0,255).astype(np.uint8)
 cv2.imwrite('/home/user/NEW/floorplan/sala-espera-logo.jpg',out,[cv2.IMWRITE_JPEG_QUALITY,93])
 cv2.imwrite('wl_zoom.png',out[250:1350,0:420])
