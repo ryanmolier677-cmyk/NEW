@@ -4,8 +4,8 @@ fac = cv2.imread(U + "affeac56-image.jpg").astype(np.float32)
 logo = cv2.imread(U + "31081ba7-image.png").astype(np.float32)
 H, W = fac.shape[:2]
 rng = np.random.default_rng(1)
-SIGN_SCALES = (0.35, 0.86)   # (MOLIER word, rest of the sign)
-SIGN_CENTER_Y = 572           # vertical centre of the wall sign (was ~602)
+SIGN_SCALES = (0.35, 0.98)   # (MOLIER word, rest of the sign)
+SIGN_CENTER_Y = 552           # vertical centre of the wall sign (was ~602)
 
 # ---------- 1. shrink the wall sign ----------
 def shrink_sign(img, scale=0.66):
