@@ -99,7 +99,22 @@ def shrink_sign(img, scale=0.66):
         Mk = np.float32([[sc, 0, left - sc * bx0], [0, sc, top + shift - sc * by0]])
         layer_s += cv2.warpAffine(lay, Mk, (ww, hh), flags=cv2.INTER_AREA)
     out = img.copy()
-    out[y0:y1, x0:x1] = clean + (0 if DRAWN_SIGN else layer_s)
+    if DRAWN_SIGN:
+        out[y0:y1, x0:x1] = clean
+        return out
+    # keep only the original dark letters, then rebuild one even backlight glow behind them
+    dk = -np.minimum(layer_s, 0).mean(axis=2)
+    a = np.clip((dk - 8) / 60, 0, 1)
+    n_, lab_, st_, _ = cv2.connectedComponentsWithStats((a > 0.3).astype(np.uint8))
+    keep = np.zeros(n_, bool); keep[1:] = (st_[1:, 4] >= 12) & ((st_[1:, 3] >= 4) | (st_[1:, 2] >= 30))
+    a = a * cv2.dilate(keep[lab_].astype(np.uint8), np.ones((3, 3), np.uint8))
+    sh = np.roll(a, 2, axis=0)
+    halo = 0.9 * cv2.GaussianBlur(sh, (0, 0), 2.5) + 0.75 * cv2.GaussianBlur(sh, (0, 0), 7) + 0.35 * cv2.GaussianBlur(sh, (0, 0), 16)
+    halo = np.clip(halo, 0, 1.4)[..., None]
+    reg2 = clean + np.array([95, 185, 255], np.float32) * halo * 0.55
+    reg2 = reg2 * (1 + 0.25 * halo)
+    reg2 = reg2 * (1 - a[..., None]) + np.array([34, 38, 44], np.float32) * a[..., None]
+    out[y0:y1, x0:x1] = reg2
     return out
 
 # ---------- 2. logo artwork as alpha masks ----------
