@@ -85,10 +85,54 @@ def frosted(img, alpha, cx, cy, width):
     return out
 
 base = shrink_sign(fac)
+
+# ---------- 4. LED property panels on steel wires ----------
+ref = cv2.imread(U + "4d047cbe-image.png").astype(np.float32)
+boxes = {"p2": (346, 1024, 516, 1256), "brandA": (2, 1392, 186, 1698), "p3": (690, 1016, 838, 1254),
+         "p4": (336, 1396, 510, 1700), "p5": (690, 1380, 840, 1650), "p6": (332, 1762, 514, 2084),
+         "p7": (676, 1742, 840, 2022), "brandB": (2, 1018, 188, 1256), "p9": (2, 1782, 184, 2098)}
+grid = [["p2", "brandA", "p3"], ["p4", "p5", "p6"], ["p7", "brandB", "p9"]]
+PW, PH = 56, 76            # panel outer size (~28 x 38 cm)
+cols_x = [141, 223, 305]
+rows_y = [688, 782, 876]
+
+def led_panels(img):
+    # steel wires full height of the glass, one pair per column
+    wires = np.zeros((H, W), np.float32)
+    for x in cols_x:
+        for wx in (x + 7, x + PW - 7):
+            cv2.line(wires, (wx, 378), (wx, 1096), 1.0, 1, cv2.LINE_AA)
+    img = img * (1 - 0.45 * wires[..., None]) + np.array([200, 200, 205], np.float32) * (0.45 * wires[..., None])
+    glow = np.zeros((H, W), np.float32)
+    for r, row in enumerate(grid):
+        for c, key in enumerate(row):
+            x0, y0 = cols_x[c], rows_y[r]
+            glow[y0:y0 + PH, x0:x0 + PW] = 1
+    glow = cv2.GaussianBlur(glow, (0, 0), 7)
+    img = img + np.array([235, 240, 245], np.float32) * (0.22 * glow[..., None])
+    for r, row in enumerate(grid):
+        for c, key in enumerate(row):
+            x0, y0 = cols_x[c], rows_y[r]
+            bx0, by0, bx1, by1 = boxes[key]
+            poster = ref[by0:by1, bx0:bx1]
+            b = 4                                     # lit white border of the light panel
+            poster = cv2.resize(poster, (PW - 2 * b, PH - 2 * b), interpolation=cv2.INTER_AREA)
+            poster = np.clip((poster - 128) * 1.12 + 128 + 14, 0, 255)
+            img[y0:y0 + PH, x0:x0 + PW] = np.array([248, 250, 252], np.float32)
+            img[y0 + b:y0 + PH - b, x0 + b:x0 + PW - b] = poster
+            # clear acrylic edge + chrome clamps on the wires
+            cv2.rectangle(img, (x0 - 1, y0 - 1), (x0 + PW, y0 + PH), (205, 210, 214), 1, cv2.LINE_AA)
+            for cx_ in (x0 + 7, x0 + PW - 7):
+                for cy_ in (y0 + 1, y0 + PH - 2):
+                    cv2.circle(img, (cx_, cy_), 2, (215, 215, 220), -1, cv2.LINE_AA)
+    return img
+
+v3 = led_panels(base.copy())
+v3 = frosted(v3, full_a, cx=250, cy=1038, width=270)
 v1 = frosted(base.copy(), emblem_a, cx=250, cy=845, width=118)
 v2 = frosted(base.copy(), full_a, cx=250, cy=845, width=290)
-for name, im in (("escaparate-emblema", v1), ("escaparate-logo-horizontal", v2)):
+for name, im in (("escaparate-emblema", v1), ("escaparate-logo-horizontal", v2), ("escaparate-led", v3)):
     out = np.clip(im, 0, 255).astype(np.uint8)
     cv2.imwrite(f"/home/user/NEW/floorplan/{name}.jpg", out, [cv2.IMWRITE_JPEG_QUALITY, 93])
     cv2.imwrite(f"{name}_zoom.png", out[340:1150, 60:700])
-print("ok", emblem_a.shape, full_a.shape)
+print("ok")
